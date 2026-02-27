@@ -1,0 +1,16 @@
+# ninja log v5
+0	5	1772158318018878258	ucdr-prefix/src/ucdr-stamp/ucdr-mkdir	489e30fe531b23a6
+9	14	1772158318027878581	ucdr-prefix/src/ucdr-stamp/ucdr-update	53c54315bf7d480f
+0	5	1772158318018878258	/home/btfw/bbb/PX4_Swarm/build/px4_sitl_default/src/modules/uxrce_dds_client/src/libmicroxrceddsclient_project-build/microcdr/src/microcdr-build/ucdr-prefix/src/ucdr-stamp/ucdr-mkdir	489e30fe531b23a6
+5	9	1772158318023878437	ucdr-prefix/src/ucdr-stamp/ucdr-download	987075396a47db33
+5	9	1772158318023878437	/home/btfw/bbb/PX4_Swarm/build/px4_sitl_default/src/modules/uxrce_dds_client/src/libmicroxrceddsclient_project-build/microcdr/src/microcdr-build/ucdr-prefix/src/ucdr-stamp/ucdr-download	987075396a47db33
+14	19	1772158318032878760	/home/btfw/bbb/PX4_Swarm/build/px4_sitl_default/src/modules/uxrce_dds_client/src/libmicroxrceddsclient_project-build/microcdr/src/microcdr-build/ucdr-prefix/src/ucdr-stamp/ucdr-patch	461fe4f88bea42c0
+9	14	1772158318027878581	/home/btfw/bbb/PX4_Swarm/build/px4_sitl_default/src/modules/uxrce_dds_client/src/libmicroxrceddsclient_project-build/microcdr/src/microcdr-build/ucdr-prefix/src/ucdr-stamp/ucdr-update	53c54315bf7d480f
+14	19	1772158318032878760	ucdr-prefix/src/ucdr-stamp/ucdr-patch	461fe4f88bea42c0
+1	22	1772158318080880481	CMakeFiles/microcdr.dir/src/c/types/string.c.o	a887c3cc92c975e7
+0	62	1772158318119881879	CMakeFiles/microcdr.dir/src/c/common.c.o	a7b03821f8c6a4c1
+1	109	1772158318167883599	CMakeFiles/microcdr.dir/src/c/types/sequence.c.o	e0dfe2ee41dface
+1	153	1772158318211885177	CMakeFiles/microcdr.dir/src/c/types/array.c.o	eb3356df1fd7e793
+1	270	1772158318328889371	CMakeFiles/microcdr.dir/src/c/types/basic.c.o	3a9bfe8a4d4e3ddb
+270	277	1772158318336889658	libmicrocdr.a	82f80b7646cf4f26
+0	5	0	CMakeFiles/install.util	e1b2d6ec8f071eb0
