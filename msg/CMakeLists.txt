@@ -274,6 +274,8 @@ set(msg_files
 	FollowerInfo.msg
 	SwarmStartFlag.msg
 	LeaderId.msg
+	SwarmOperationAck.msg
+	SwarmMissionItem.msg
 	test_mavlink_tx.msg
 	test_mavlink_rx.msg
 )

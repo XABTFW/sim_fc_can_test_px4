@@ -11,7 +11,7 @@
 #include <px4_platform_common/events.h>
 #include <drivers/drv_hrt.h>
 #include <lib/perf/perf_counter.h>
-#include <geo/geo.h>
+#include <lib/geo/geo.h>
 #include <uORB/Publication.hpp>
 #include <uORB/Subscription.hpp>
 #include <uORB/SubscriptionCallback.hpp>
@@ -24,13 +24,15 @@
 #include <uORB/topics/follower_info.h>
 #include <uORB/topics/swarm_start_flag.h>
 #include <uORB/topics/leader_id.h>
+#include <uORB/topics/swarm_operation_ack.h>
 #include "position_sharing.hpp"
 #include "velocity_obstacle_controller.hpp"
 #include "formation_planner.hpp"
 #include "role_manager.hpp"
 #include "avoidance_filter.hpp"
 #include "group_coordinator.hpp"
-#include <lib/geo/geo.h>
+// 【已禁用】mission_sync 功能
+// #include "mission_sync.hpp"
 
 #define M_PI_PRECISE	3.141592653589793238462643383279502884
 
@@ -127,6 +129,9 @@ private:
 	void handle_idle_state(swarm_start_flag_s _start_flag);
 	void handle_manual_takeover(vehicle_status_s _state);
 
+	// 发布操作确认消息
+	void publish_operation_ack(uint8_t op_type, uint32_t old_val, uint32_t new_val, bool success);
+
 	enum state {
 		INIT = 0,
 		ARM_OFFBOARD,
@@ -184,6 +189,13 @@ private:
 	RoleManager _role_manager;              // 角色管理器
 	AvoidanceFilter _avoidance_filter;      // 避撞过滤器
 	GroupCoordinator _group_coordinator;    // 组间协调器
+	// 【已禁用】mission_sync 功能
+	// MissionSync _mission_sync;              // 任务同步模块
+
+	// 主机丢失检测
+	uint64_t _last_leader_timestamp{0};     // 最后收到主机位置的时间
+	bool _leader_lost_mode{false};          // 是否处于主机丢失模式
+	uint16_t _independent_start_seq{0};     // 进入独立模式时的航点序号
 
 	// 过滤后的避撞目标列表
 	OtherVehiclePosition _filtered_avoidance_targets[MAX_SWARM_SIZE];
@@ -204,6 +216,7 @@ private:
 	uORB::Publication<swarm_start_flag_s>			_start_flag_pub{ORB_ID(swarm_start_flag)};
 
 	uORB::Publication<uav_info_s>			_uav_info_pub{ORB_ID(uav_info)};
+	uORB::Publication<swarm_operation_ack_s>	_swarm_op_ack_pub{ORB_ID(swarm_operation_ack)};
 
 	// Performance (perf) counters
 	perf_counter_t	_loop_perf{perf_alloc(PC_ELAPSED, MODULE_NAME": cycle")};
@@ -219,6 +232,7 @@ private:
 		(ParamFloat<px4::params::SWARM_X_OFFSET>)    _param_swarm_X_offset,
 		(ParamFloat<px4::params::SWARM_Y_OFFSET>)    _param_swarm_Y_offset,
 		(ParamFloat<px4::params::SWARM_Z_OFFSET>)    _param_swarm_Z_offset,
+		(ParamFloat<px4::params::SWARM_ABS_ALT>)     _param_swarm_abs_alt,  // 绝对高度参数
 
 		// APF配置参数
 		(ParamInt<px4::params::SWARM_APF_ENABLE>) _param_apf_enable,

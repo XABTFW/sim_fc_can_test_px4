@@ -155,6 +155,10 @@ MavlinkReceiver::handle_message(mavlink_message_t *msg)
 		handle_message_uav_info(msg);
 		break;
 
+	case MAVLINK_MSG_ID_SWARM_MISSION_ITEM:
+		handle_message_swarm_mission_item(msg);
+		break;
+
 	case MAVLINK_MSG_ID_COMMAND_LONG:
 		handle_message_command_long(msg);
 		break;
@@ -3542,15 +3546,30 @@ MavlinkReceiver::handle_message_swarm_start_flag(mavlink_message_t *msg){
 	_group_id_sub.copy(&_group_id);
 	swarm_start_flag_s _swarm_start_flag{};
 
+	mavlink_swarm_start_flag_t _swarm_start_flag_msg{};
+	mavlink_msg_swarm_start_flag_decode(msg, &_swarm_start_flag_msg);
 
-	PX4_INFO("从机：msg->sysid is %u", (unsigned int)msg->sysid);
-	PX4_INFO("从机：msg->compid is %u", (unsigned int)msg->compid);
+	// start_swarm 字段现在用于传递目标组号 (1-4)
+	// 0 表示发送给所有组，1-4 表示发送给指定组
+	uint8_t target_group = _swarm_start_flag_msg.start_swarm;
+	uint32_t my_group = _group_id.group_id;
 
-	//这个55还发不发，需要和地面站进行相互确认
+	PX4_INFO("收到集群命令: 目标组=%u, 本机组=%u, 起飞=%u, 降落=%u, 暂停=%u, 继续=%u",
+		(unsigned)target_group, (unsigned)my_group,
+		(unsigned)_swarm_start_flag_msg.start_swarm_auto,
+		(unsigned)_swarm_start_flag_msg.stop_swarm,
+		(unsigned)_swarm_start_flag_msg.Pause_swarm,
+		(unsigned)_swarm_start_flag_msg.continue_swarm);
+
+	// 组号过滤：target_group=0 表示所有组，否则只有匹配的组才执行
+	if (target_group != 0 && target_group != my_group) {
+		PX4_INFO("组号不匹配，忽略命令 (目标组=%u, 本机组=%u)", (unsigned)target_group, (unsigned)my_group);
+		return;
+	}
+
+	// 组号匹配，执行命令
 	if(_group_id.leader == 0){
-	//if((_group_id.leader == 0) && (msg->sysid == 55) && (msg->compid == 55)){
-		mavlink_swarm_start_flag_t _swarm_start_flag_msg{};
-		mavlink_msg_swarm_start_flag_decode(msg, &_swarm_start_flag_msg);
+		// 从机
 		_swarm_start_flag.timestamp = hrt_absolute_time();
 		_swarm_start_flag.start_swarm = _swarm_start_flag_msg.start_swarm;
 		_swarm_start_flag.start_swarm_auto = _swarm_start_flag_msg.start_swarm_auto;
@@ -3558,24 +3577,19 @@ MavlinkReceiver::handle_message_swarm_start_flag(mavlink_message_t *msg){
 		_swarm_start_flag.pause_swarm = _swarm_start_flag_msg.Pause_swarm;
 		_swarm_start_flag.continue_swarm = _swarm_start_flag_msg.continue_swarm;
 		_swarm_start_flag_pub.publish(_swarm_start_flag);
-
-
+		PX4_INFO("从机执行命令");
 	}
-
 	else if(_group_id.leader == 1) {
-    //else if(_group_id.leader == 1 && (msg->sysid == 55) && (msg->compid == 55)){
-		mavlink_swarm_start_flag_t _swarm_start_flag_msg{};
-		mavlink_msg_swarm_start_flag_decode(msg, &_swarm_start_flag_msg);
+		// 主机
 		_swarm_start_flag.timestamp = hrt_absolute_time();
 		_swarm_start_flag.start_swarm = _swarm_start_flag_msg.start_swarm;
 		_swarm_start_flag.start_swarm_auto = _swarm_start_flag_msg.start_swarm_auto;
 		_swarm_start_flag.stop_swarm = _swarm_start_flag_msg.stop_swarm;
 		_swarm_start_flag.pause_swarm = _swarm_start_flag_msg.Pause_swarm;
-		_swarm_start_flag.continue_swarm= _swarm_start_flag_msg.continue_swarm;
-
+		_swarm_start_flag.continue_swarm = _swarm_start_flag_msg.continue_swarm;
 		_swarm_start_flag_pub.publish(_swarm_start_flag);
+		PX4_INFO("主机执行命令");
 	}
-
 }
 
 
@@ -3648,6 +3662,34 @@ MavlinkReceiver::handle_message_uav_info(mavlink_message_t *msg)
 			_follower_info.at_target = (_uav_info_msg.land & 0x02) ? 1 : 0;
 			_follower_info_pub.publish(_follower_info);
 		}
+}
+
+void
+MavlinkReceiver::handle_message_swarm_mission_item(mavlink_message_t *msg)
+{
+	mavlink_swarm_mission_item_t mavlink_msg;
+	mavlink_msg_swarm_mission_item_decode(msg, &mavlink_msg);
+
+	swarm_mission_item_s item{};
+	item.timestamp = hrt_absolute_time();
+	item.group_id = mavlink_msg.group_id;
+	item.leader_id = mavlink_msg.leader_id;
+	item.mission_id = mavlink_msg.mission_id;
+	item.total_count = mavlink_msg.total_count;
+	item.current_seq = mavlink_msg.current_seq;
+	item.seq = mavlink_msg.seq;
+	item.nav_cmd = mavlink_msg.nav_cmd;
+	item.lat = mavlink_msg.lat;
+	item.lon = mavlink_msg.lon;
+	item.alt = mavlink_msg.alt;
+	item.yaw = mavlink_msg.yaw;
+	item.acceptance_radius = mavlink_msg.acceptance_radius;
+	item.loiter_radius = mavlink_msg.loiter_radius;
+	item.time_inside = mavlink_msg.time_inside;
+	item.autocontinue = (mavlink_msg.autocontinue == 1);
+	item.sync_type = mavlink_msg.sync_type;
+
+	_swarm_mission_item_pub.publish(item);
 }
 
 

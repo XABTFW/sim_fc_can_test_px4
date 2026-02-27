@@ -88,8 +88,12 @@ bool Swarm_Node::swarm_node_init()
 	_role_manager.update(_set_as_leader, _group_id, 1);  // 头号主机组号默认为1
 	_group_coordinator.set_self_info(vehicle_id, _group_id, _set_as_leader);
 
-	PX4_INFO("[初始化] 飞机%d: 组号=%d, 角色=%s",
-		 vehicle_id, _group_id, _role_manager.get_role_name());
+	// 【已禁用】mission_sync 功能 - 初始化任务同步模块
+	// static bool mission_sync_initialized = false;
+	// if (!mission_sync_initialized) {
+	// 	_mission_sync.init(vehicle_id, _group_id, _set_as_leader);
+	// 	mission_sync_initialized = true;
+	// }
 
 	bool swarm_active = (_swarm_start_flag.start_swarm || _swarm_start_flag.start_swarm_auto);
 
@@ -103,6 +107,11 @@ bool Swarm_Node::swarm_node_init()
 		}
 
 		_init_done = true;
+
+		// 只在初始化完成时输出一次日志
+		PX4_INFO("[初始化完成] 飞机%d: 组号=%d, 角色=%s",
+			 vehicle_id, _group_id, _role_manager.get_role_name());
+
 		return true;
 	}
 
@@ -114,14 +123,13 @@ bool Swarm_Node::swarm_node_init()
 /**
  * @brief 更新主机信息
  * @param selected_leader_id 选定的主机ID（0表示自动选择同组主机）
- * @return true: 主机信息有效，可以继续跟随; false: 主机信息无效
+ * @return true: 收到新的主机消息; false: 没有新消息
  */
 bool Swarm_Node::update_leader_info(int32_t selected_leader_id)
 {
 	if (!_uav_info_sub.updated()) {
-		// 没有新数据，检查现有数据是否有效
-		return _group_coordinator.has_valid_leader() ||
-		       (PX4_ISFINITE(_leader_sp_glo_pos.lat) && PX4_ISFINITE(_leader_sp_glo_pos.lon));
+		// 没有新数据
+		return false;
 	}
 
 	uav_info_s temp_info{};
@@ -129,8 +137,7 @@ bool Swarm_Node::update_leader_info(int32_t selected_leader_id)
 
 	// 跳过自己的消息
 	if (temp_info.mavid == (uint32_t)vehicle_id) {
-		return _group_coordinator.has_valid_leader() ||
-		       (PX4_ISFINITE(_leader_sp_glo_pos.lat) && PX4_ISFINITE(_leader_sp_glo_pos.lon));
+		return false;
 	}
 
 	// 使用组间协调器匹配同组主机（消息中已包含 group_id 和 is_leader）
@@ -140,8 +147,8 @@ bool Swarm_Node::update_leader_info(int32_t selected_leader_id)
 
 		// 检测主机切换
 		if (_leader_sp_glo_pos.mavid != 0 && _leader_sp_glo_pos.mavid != leader.mavid) {
-			PX4_INFO("[组内主机切换] 从机%d(组%d): 从主机ID=%d切换到主机ID=%d",
-				 vehicle_id, _group_id, _leader_sp_glo_pos.mavid, leader.mavid);
+			PX4_INFO("[组内主机切换] 从机%d(组%d): 从主机ID=%lu切换到主机ID=%lu",
+				 vehicle_id, _group_id, (unsigned long)_leader_sp_glo_pos.mavid, (unsigned long)leader.mavid);
 		}
 
 		_leader_sp_glo_pos = leader;
@@ -156,7 +163,7 @@ bool Swarm_Node::update_leader_info(int32_t selected_leader_id)
 		}
 	}
 
-	return PX4_ISFINITE(_leader_sp_glo_pos.lat) && PX4_ISFINITE(_leader_sp_glo_pos.lon);
+	return false;
 }
 
 /**
@@ -174,9 +181,9 @@ bool Swarm_Node::calculate_target_position(bool &formation_switching)
 	_final_target(0) = target_x;
 	_final_target(1) = target_y;
 
-	// 高度处理：主机发送的是 MSL 高度，需要转换为本地 NED z 坐标
-	float leader_ned_z = _vehicle_local_position.ref_alt - static_cast<float>(_leader_sp_glo_pos.alt);
-	_final_target(2) = leader_ned_z;
+	// 高度处理：主机现在发送的是NED z坐标（已取负值），直接使用
+	// 修复GPS漂移问题：不再使用ref_alt转换，避免GPS漂移导致高度差累积
+	_final_target(2) = -static_cast<float>(_leader_sp_glo_pos.alt);
 
 	// 检测编队切换（目标位置突变）
 	if (_last_target_valid) {
@@ -591,6 +598,13 @@ void Swarm_Node::update_setpoint_filter(float current_speed_xy, bool need_avoida
 	// 计算期望位置并进行滤波
 	matrix::Vector3f desired_position = _sp_position + _sp_offset;
 
+	// 检查是否设置了绝对高度
+	float abs_alt = _param_swarm_abs_alt.get();
+	if (abs_alt > 0.1f) {
+		// 使用绝对高度覆盖Z坐标（NED坐标系，向下为正，所以取负值）
+		desired_position(2) = -abs_alt;
+	}
+
 	if (!_filter_initialized) {
 		_sp_position_filtered = desired_position;
 		_sp_vel_filtered = _sp_vel;
@@ -629,15 +643,225 @@ void Swarm_Node::start_swarm_node()
 		_swarm_start_flag_sub.copy(&_swarm_start_flag);
 
 		if (_swarm_start_flag.stop_swarm) {
+			PX4_WARN("[从机] 收到降落命令，准备降落...");
+			// 清除起飞标志，防止在 LAND 状态下又切换回 ARM_OFFBOARD
+			swarm_start_flag_s clear_flag{};
+			clear_flag.start_swarm = 0;
+			clear_flag.start_swarm_auto = 0;
+			clear_flag.stop_swarm = 1;
+			clear_flag.pause_swarm = _swarm_start_flag.pause_swarm;
+			clear_flag.continue_swarm = _swarm_start_flag.continue_swarm;
+			_start_flag_pub.publish(clear_flag);
+
 			STATE = state::LAND;
 			return;
 		}
 
 		_vehicle_local_position_sub.copy(&_vehicle_local_position);
 
-		// 更新主机信息
-		if (!update_leader_info(selected_leader_id)) {
-			// 没有找到主机，发送心跳保持OFFBOARD模式，悬停在当前位置
+		// 【已禁用】mission_sync 功能 - now_debug 变量仅用于任务同步日志
+		// uint64_t now_debug = hrt_absolute_time();
+
+		// ========== 从机接收主机任务航点 ==========
+		// 只有在非独立模式下才接收任务更新（避免覆盖当前航点序号）
+		// 【已禁用】mission_sync 功能
+		// if (!_leader_lost_mode) {
+		// 	bool received_new = _mission_sync.follower_receive_mission();
+		// 	// 任务同步日志（每5秒输出一次）
+		// 	static uint64_t last_sync_log = 0;
+		// 	if (received_new && (now_debug - last_sync_log > 5000000)) {
+		// 		PX4_INFO("[任务同步] 从机%d: 接收到航点更新, 当前共%d个航点",
+		// 			 vehicle_id, _mission_sync.get_total_count());
+		// 		last_sync_log = now_debug;
+		// 	}
+		// }
+
+		// 更新主机信息 - 返回是否收到新的主机消息
+		bool received_leader_msg = update_leader_info(selected_leader_id);
+
+		// 记录最后收到主机信息的时间（只有收到新消息时才更新）
+		if (received_leader_msg) {
+			_last_leader_timestamp = hrt_absolute_time();
+		}
+
+		// 判断是否有有效的主机位置数据
+		bool has_leader_position = PX4_ISFINITE(_leader_sp_glo_pos.lat) && PX4_ISFINITE(_leader_sp_glo_pos.lon);
+
+		// ========== 主机丢失检测 ==========
+		// 只有在曾经收到过主机信息的情况下才检测丢失
+		// 【已禁用】mission_sync 功能
+		// bool leader_lost = (_last_leader_timestamp > 0) && _mission_sync.is_leader_lost(_last_leader_timestamp);
+		// bool has_valid_mission = _mission_sync.has_valid_mission();
+		bool leader_lost = false;  // 禁用主机丢失检测
+		bool has_valid_mission = false;  // 禁用任务同步
+
+		// 调试日志（每5秒输出一次）
+		// 【已禁用】mission_sync 功能
+		// static uint64_t last_debug_log = 0;
+		// if (now_debug - last_debug_log > 5000000) {
+		// 	PX4_INFO("[从机状态] ID=%d: has_leader=%d, leader_lost=%d, has_mission=%d(%d个), last_ts=%.1fs前",
+		// 		 vehicle_id, has_leader_position, leader_lost, has_valid_mission,
+		// 		 _mission_sync.get_total_count(),
+		// 		 _last_leader_timestamp > 0 ? (double)(now_debug - _last_leader_timestamp) / 1000000.0 : -1.0);
+		// 	last_debug_log = now_debug;
+		// }
+
+		// ========== 关键修复：主机丢失时执行独立任务 ==========
+		// 条件：主机信号丢失 且 有有效任务 且 任务未完成
+		// 【已禁用】mission_sync 功能 - 整个独立任务执行逻辑已禁用
+		/*
+		if (leader_lost && has_valid_mission && !_mission_sync.is_mission_complete()) {
+			// 主机信号丢失，切换到独立任务模式
+			if (!_leader_lost_mode) {
+				_leader_lost_mode = true;
+				// 保存进入独立模式时的航点序号
+				_independent_start_seq = _mission_sync.get_current_seq();
+				PX4_WARN("[主机丢失] 从机%d: 主机信号丢失超过3秒，切换到独立任务模式! 从航点%d开始，共%d个航点",
+					 vehicle_id, _independent_start_seq, _mission_sync.get_total_count());
+			}
+
+			// ========== 主机丢失后转发航点给同组其他从机 ==========
+			// 这样当次要主机丢失时，组内其他从机也能收到航点信息
+			_mission_sync.follower_relay_mission();
+
+			// 独立模式下只接收航点数据，不更新_current_seq（避免被重置）
+			_mission_sync.follower_receive_waypoints_only();
+
+			// 执行独立任务
+			matrix::Vector3f vehicle_own_position(_vehicle_local_position.x,
+							      _vehicle_local_position.y,
+							      _vehicle_local_position.z);
+
+			// 获取当前目标航点
+			matrix::Vector3f target_pos;
+			float target_yaw;
+			if (_mission_sync.get_current_waypoint(vehicle_own_position, _global_local_proj_ref,
+							       target_pos, target_yaw)) {
+				// 应用编队偏移
+				target_pos += _sp_offset;
+
+				// 检查是否设置了绝对高度
+				float abs_alt = _param_swarm_abs_alt.get();
+				if (abs_alt > 0.1f) {
+					// 使用绝对高度覆盖Z坐标（NED坐标系，向下为正，所以取负值）
+					target_pos(2) = -abs_alt;
+				}
+
+				// 计算到目标的水平距离（不包含高度，避免因高度差导致无法到达）
+				float dx = target_pos(0) - vehicle_own_position(0);
+				float dy = target_pos(1) - vehicle_own_position(1);
+				float distance_xy = sqrtf(dx * dx + dy * dy);
+
+				// 检查是否到达当前航点（使用水平距离判断）
+				if (distance_xy < 5.0f) {
+					_mission_sync.force_advance_waypoint();
+					PX4_INFO("[独立任务] 从机%d: 到达航点，前进到下一个", vehicle_id);
+				}
+
+				// 计算飞向目标的速度
+				float max_speed = _param_max_formation_speed.get();
+				matrix::Vector3f to_target = target_pos - vehicle_own_position;
+				matrix::Vector3f target_vel(0.f, 0.f, 0.f);
+				if (distance_xy > 1.0f) {
+					target_vel = to_target.normalized() * fminf(max_speed, distance_xy);
+				}
+
+				// 使用当前航向或目标航向
+				float yaw = PX4_ISFINITE(target_yaw) ? target_yaw : _vehicle_local_position.heading;
+
+				// 发送控制指令
+				control_instance::getInstance()->Control_pos_vel_yaw(target_pos, target_vel, yaw, 0.f);
+
+				// 继续发布位置信息供其他飞机避撞
+				_sensor_gps_sub.copy(&_sensor_gps);
+				_position_sharing.publish_position(vehicle_id, _vehicle_local_position, _sensor_gps,
+								   _group_id, _set_as_leader, false);
+
+				// 日志输出
+				static uint64_t last_independent_log = 0;
+				uint64_t now = hrt_absolute_time();
+				if (now - last_independent_log > 2000000) {
+					PX4_INFO("[独立任务] 从机%d: 正在飞往航点%d/%d, 距离%.1fm (含偏移量)",
+						 vehicle_id, _mission_sync.get_current_seq() + 1,
+						 _mission_sync.get_total_count(), (double)distance_xy);
+					last_independent_log = now;
+				}
+				return;  // 独立任务模式，不执行后续跟随逻辑
+			} else {
+				// 任务完成或无法获取航点，在当前位置悬停
+				matrix::Vector3f current_pos(vehicle_own_position);
+				matrix::Vector3f zero_vel(0.f, 0.f, 0.f);
+				float current_yaw = _vehicle_local_position.heading;
+				control_instance::getInstance()->Control_pos_vel_yaw(current_pos, zero_vel, current_yaw, 0.f);
+
+				// 继续发布位置信息
+				_sensor_gps_sub.copy(&_sensor_gps);
+				_position_sharing.publish_position(vehicle_id, _vehicle_local_position, _sensor_gps,
+								   _group_id, _set_as_leader, true);
+
+				static uint64_t last_complete_log = 0;
+				uint64_t now = hrt_absolute_time();
+				if (now - last_complete_log > 5000000) {
+					PX4_INFO("[独立任务完成] 从机%d: 任务完成，悬停中", vehicle_id);
+					last_complete_log = now;
+				}
+				return;
+			}
+		}
+		*/
+
+		// 任务已完成但仍在独立模式，继续悬停
+		// 【已禁用】mission_sync 功能
+		/*
+		if (_leader_lost_mode && _mission_sync.is_mission_complete()) {
+			matrix::Vector3f current_pos(_vehicle_local_position.x,
+						     _vehicle_local_position.y,
+						     _vehicle_local_position.z);
+			matrix::Vector3f zero_vel(0.f, 0.f, 0.f);
+			float current_yaw = _vehicle_local_position.heading;
+			control_instance::getInstance()->Control_pos_vel_yaw(current_pos, zero_vel, current_yaw, 0.f);
+
+			// 继续发布位置信息
+			_sensor_gps_sub.copy(&_sensor_gps);
+			_position_sharing.publish_position(vehicle_id, _vehicle_local_position, _sensor_gps,
+							   _group_id, _set_as_leader, true);
+			return;
+		}
+		*/
+
+		// 主机信号恢复（收到新消息且之前在独立模式）
+		// 【已禁用】mission_sync 功能
+		// if (received_leader_msg && _leader_lost_mode) {
+		// 	_leader_lost_mode = false;
+		// 	_mission_sync.reset_mission_state();
+		// 	PX4_INFO("[主机恢复] 从机%d: 主机信号恢复，切换回跟随模式", vehicle_id);
+		// }
+
+		// 没有有效主机位置，且不在独立模式，悬停
+		if (!has_leader_position && !_leader_lost_mode) {
+			matrix::Vector3f current_pos(_vehicle_local_position.x,
+						     _vehicle_local_position.y,
+						     _vehicle_local_position.z);
+			matrix::Vector3f zero_vel(0.f, 0.f, 0.f);
+			float current_yaw = _vehicle_local_position.heading;
+			control_instance::getInstance()->Control_pos_vel_yaw(current_pos, zero_vel, current_yaw, 0.f);
+
+			// 如果有任务但还没进入独立模式（可能还在等待超时）
+			if (has_valid_mission && _last_leader_timestamp > 0) {
+				static uint64_t last_waiting_log = 0;
+				uint64_t now = hrt_absolute_time();
+				if (now - last_waiting_log > 2000000) {
+					float time_since_leader = (float)(now - _last_leader_timestamp) / 1000000.0f;
+					PX4_INFO("[等待] 从机%d: 主机丢失%.1fs，等待超时(3s)后进入独立模式",
+						 vehicle_id, (double)time_since_leader);
+					last_waiting_log = now;
+				}
+			}
+			return;
+		}
+
+		// 主机丢失超时但还没进入独立模式，也悬停等待
+		if (leader_lost && !_leader_lost_mode && !has_valid_mission) {
 			matrix::Vector3f current_pos(_vehicle_local_position.x,
 						     _vehicle_local_position.y,
 						     _vehicle_local_position.z);
@@ -645,6 +869,12 @@ void Swarm_Node::start_swarm_node()
 			float current_yaw = _vehicle_local_position.heading;
 			control_instance::getInstance()->Control_pos_vel_yaw(current_pos, zero_vel, current_yaw, 0.f);
 			return;
+		}
+
+		// ========== 正常跟随模式 ==========
+		// 只有在没有丢失主机的情况下才跟随
+		if (leader_lost) {
+			return;  // 主机丢失，不执行跟随（应该已经在独立模式或悬停）
 		}
 
 		_sensor_gps_sub.copy(&_sensor_gps);
@@ -824,6 +1054,8 @@ void Swarm_Node::handle_parameter_update()
 		set_swarm_info(_param_swarm_set_leader.get(), _param_swarm_group_id.get());
 		_role_manager.update(_set_as_leader, _group_id, 1);
 		_group_coordinator.set_self_info(vehicle_id, _group_id, _set_as_leader);
+		// 【已禁用】mission_sync 功能
+		// _mission_sync.update_role(_group_id, _set_as_leader);
 
 		if (_role_manager.role_changed()) {
 			_role_manager.clear_role_changed();
@@ -831,6 +1063,26 @@ void Swarm_Node::handle_parameter_update()
 
 		bool group_changed = (old_group_id != _group_id);
 		bool leader_changed = (old_set_as_leader != _set_as_leader);
+
+		// 发送操作确认消息
+		if (group_changed) {
+			publish_operation_ack(swarm_operation_ack_s::OP_GROUP_CHANGE,
+					      static_cast<uint32_t>(old_group_id),
+					      static_cast<uint32_t>(_group_id),
+					      true);
+			PX4_INFO("[操作确认] 飞机%d: 组号从%d切换到%d", vehicle_id, old_group_id, _group_id);
+		}
+
+		if (leader_changed) {
+			publish_operation_ack(swarm_operation_ack_s::OP_LEADER_CHANGE,
+					      static_cast<uint32_t>(old_set_as_leader ? 1 : 0),
+					      static_cast<uint32_t>(_set_as_leader ? 1 : 0),
+					      true);
+			PX4_INFO("[操作确认] 飞机%d: 角色从%s切换到%s",
+				 vehicle_id,
+				 old_set_as_leader ? "主机" : "从机",
+				 _set_as_leader ? "主机" : "从机");
+		}
 
 		if (group_changed || leader_changed) {
 			_group_coordinator.clear_leader();
@@ -881,8 +1133,29 @@ void Swarm_Node::handle_init_state()
 // 处理 ARM_AUTO 状态
 void Swarm_Node::handle_arm_auto_state()
 {
+	// 检查降落命令（优先级最高）
+	_swarm_start_flag_sub.copy(&_swarm_start_flag);
+	if (_swarm_start_flag.stop_swarm == 1) {
+		PX4_WARN("[主机] ARM_AUTO状态收到降落命令，准备降落...");
+		// 清除起飞标志
+		swarm_start_flag_s clear_flag{};
+		clear_flag.start_swarm = 0;
+		clear_flag.start_swarm_auto = 0;
+		clear_flag.stop_swarm = 1;
+		clear_flag.pause_swarm = 0;
+		clear_flag.continue_swarm = 0;
+		_start_flag_pub.publish(clear_flag);
+
+		// 发送ACK：降落命令执行
+		publish_operation_ack(swarm_operation_ack_s::OP_LAND, 0, _group_id, true);
+		STATE = state::LAND;
+		return;
+	}
+
 	if (control_instance::getInstance()->Change_Auto() && control_instance::getInstance()->Arm_vehicle()) {
 		STATE = state::CONTROL;
+		// 发送ACK：起飞命令执行成功
+		publish_operation_ack(swarm_operation_ack_s::OP_TAKEOFF, 0, _group_id, true);
 	} else {
 		STATE = state::IDLE;
 	}
@@ -891,8 +1164,29 @@ void Swarm_Node::handle_arm_auto_state()
 // 处理 ARM_LEADER 状态
 void Swarm_Node::handle_arm_leader_state()
 {
+	// 检查降落命令（优先级最高）
+	_swarm_start_flag_sub.copy(&_swarm_start_flag);
+	if (_swarm_start_flag.stop_swarm == 1) {
+		PX4_WARN("[主机] ARM_LEADER状态收到降落命令，准备降落...");
+		// 清除起飞标志
+		swarm_start_flag_s clear_flag{};
+		clear_flag.start_swarm = 0;
+		clear_flag.start_swarm_auto = 0;
+		clear_flag.stop_swarm = 1;
+		clear_flag.pause_swarm = 0;
+		clear_flag.continue_swarm = 0;
+		_start_flag_pub.publish(clear_flag);
+
+		// 发送ACK：降落命令执行
+		publish_operation_ack(swarm_operation_ack_s::OP_LAND, 0, _group_id, true);
+		STATE = state::LAND;
+		return;
+	}
+
 	if (control_instance::getInstance()->Change_position_mode() && control_instance::getInstance()->Arm_vehicle()) {
 		STATE = state::CONTROL;
+		// 发送ACK：起飞命令执行成功
+		publish_operation_ack(swarm_operation_ack_s::OP_TAKEOFF, 0, _group_id, true);
 	} else {
 		STATE = state::IDLE;
 	}
@@ -901,8 +1195,29 @@ void Swarm_Node::handle_arm_leader_state()
 // 处理 ARM_OFFBOARD 状态
 void Swarm_Node::handle_arm_offboard_state()
 {
+	// 检查降落命令（优先级最高）
+	_swarm_start_flag_sub.copy(&_swarm_start_flag);
+	if (_swarm_start_flag.stop_swarm == 1) {
+		PX4_WARN("[从机] ARM_OFFBOARD状态收到降落命令，准备降落...");
+		// 清除起飞标志
+		swarm_start_flag_s clear_flag{};
+		clear_flag.start_swarm = 0;
+		clear_flag.start_swarm_auto = 0;
+		clear_flag.stop_swarm = 1;
+		clear_flag.pause_swarm = 0;
+		clear_flag.continue_swarm = 0;
+		_start_flag_pub.publish(clear_flag);
+
+		// 发送ACK：降落命令执行
+		publish_operation_ack(swarm_operation_ack_s::OP_LAND, 0, _group_id, true);
+		STATE = state::LAND;
+		return;
+	}
+
 	if (control_instance::getInstance()->Change_offborad() && control_instance::getInstance()->Arm_vehicle()) {
 		STATE = state::CONTROL;
+		// 发送ACK：起飞命令执行成功（从机）
+		publish_operation_ack(swarm_operation_ack_s::OP_TAKEOFF, 0, _group_id, true);
 		PX4_INFO("STATE = state::ARM_OFFBOARD;->state::CONTROL;");
 	} else {
 		STATE = state::IDLE;
@@ -967,6 +1282,11 @@ void Swarm_Node::handle_control_state(vehicle_status_s _state, uav_info_s _uav_i
 			}
 		}
 
+		// ========== 主机任务广播 ==========
+		// 主机在执行任务时，将航点信息广播给同组从机
+		// 【已禁用】mission_sync 功能
+		// _mission_sync.leader_broadcast_mission();
+
 		//  头号主机：只发布位置信息，不需要避撞
 		// 主机的控制完全由PX4的任务系统（AUTO模式）或用户手动控制
 
@@ -975,6 +1295,31 @@ void Swarm_Node::handle_control_state(vehicle_status_s _state, uav_info_s _uav_i
 		matrix::Vector3f current_pos(vehicle_local_pos.x, vehicle_local_pos.y, vehicle_local_pos.z);
 		matrix::Vector3f zero_vel(0.f, 0.f, 0.f);
 		float current_yaw = vehicle_local_pos.heading;
+
+		// 检查是否设置了绝对高度
+		float abs_alt = _param_swarm_abs_alt.get();
+		if (abs_alt > 0.1f) {
+			// 使用绝对高度（NED坐标系，向下为正，所以取负值）
+			current_pos(2) = -abs_alt;
+		}
+
+		//  主机降落命令检查（优先级最高，在暂停/继续之前检查）
+		if (_swarm_start_flag.stop_swarm == 1) {
+			PX4_WARN("[主机] 收到降落命令，准备降落...");
+			// 清除起飞标志，防止在 LAND 状态下又切换回 ARM_AUTO/ARM_LEADER
+			swarm_start_flag_s clear_flag{};
+			clear_flag.start_swarm = 0;
+			clear_flag.start_swarm_auto = 0;
+			clear_flag.stop_swarm = 1;
+			clear_flag.pause_swarm = 0;
+			clear_flag.continue_swarm = 0;
+			_start_flag_pub.publish(clear_flag);
+
+			// 发送ACK：降落命令执行
+			publish_operation_ack(swarm_operation_ack_s::OP_LAND, 0, _group_id, true);
+			STATE = state::LAND;
+			return;
+		}
 
 		//  主机暂停/继续检查
 		if (_swarm_start_flag.continue_swarm == 1) {
@@ -1041,7 +1386,13 @@ void Swarm_Node::handle_control_state(vehicle_status_s _state, uav_info_s _uav_i
 		    _state.nav_state == vehicle_status_s::NAVIGATION_STATE_MANUAL ||
 		    _state.nav_state == vehicle_status_s::NAVIGATION_STATE_STAB ||
 		    _state.nav_state == vehicle_status_s::NAVIGATION_STATE_ACRO) {
-			PX4_WARN("Manual takeover detected, not switching back to OFFBOARD");
+			// 手动接管日志（每6秒输出一次）
+			static uint64_t last_takeover_log = 0;
+			uint64_t now = hrt_absolute_time();
+			if (now - last_takeover_log > 6000000) {
+				PX4_WARN("Manual takeover detected, not switching back to OFFBOARD");
+				last_takeover_log = now;
+			}
 			return;
 
 		} else if (_state.nav_state == vehicle_status_s::NAVIGATION_STATE_AUTO_MISSION ||
@@ -1092,8 +1443,14 @@ void Swarm_Node::handle_control_state(vehicle_status_s _state, uav_info_s _uav_i
 	}
 
 	//  6. 暂停/继续集群控制
+	static bool pause_ack_sent = false;  // 移到外层，跟踪暂停ACK是否已发送
+
 	if (_swarm_start_flag.continue_swarm == 1) {
 		PX4_INFO("[继续] 飞机%d 收到继续指令，恢复任务执行", vehicle_id);
+
+		// 发送ACK：继续命令执行成功
+		publish_operation_ack(swarm_operation_ack_s::OP_CONTINUE, 0, _group_id, true);
+		pause_ack_sent = false;  // 重置暂停ACK标志
 
 		// 清除暂停和继续标志
 		swarm_start_flag_s clear_flag = _swarm_start_flag;
@@ -1120,6 +1477,12 @@ void Swarm_Node::handle_control_state(vehicle_status_s _state, uav_info_s _uav_i
 			_position_sharing.publish_position(vehicle_id, _vehicle_local_position, _sensor_gps,
 							   _group_id, _set_as_leader, true);
 
+			// 只在第一次进入暂停状态时发送ACK
+			if (!pause_ack_sent) {
+				publish_operation_ack(swarm_operation_ack_s::OP_PAUSE, 0, _group_id, true);
+				pause_ack_sent = true;
+			}
+
 			static uint64_t last_pause_log = 0;
 			uint64_t now = hrt_absolute_time();
 			if (now - last_pause_log > 2000000) {  // 每2秒打印一次
@@ -1127,6 +1490,9 @@ void Swarm_Node::handle_control_state(vehicle_status_s _state, uav_info_s _uav_i
 				last_pause_log = now;
 			}
 			return;
+	} else {
+		// 不在暂停状态，重置ACK标志
+		pause_ack_sent = false;
 	}
 
 	//  7. 从机执行跟随控制逻辑
@@ -1142,6 +1508,17 @@ void Swarm_Node::handle_control_state(vehicle_status_s _state, uav_info_s _uav_i
 	//  9. 主动触发 LAND
 	if (_swarm_start_flag.stop_swarm == 1 || _uav_info.land == 1) {
 		PX4_WARN("Swarm termination triggered, landing...");
+		// 清除起飞标志，防止在 LAND 状态下又切换回 ARM_OFFBOARD
+		swarm_start_flag_s clear_flag{};
+		clear_flag.start_swarm = 0;
+		clear_flag.start_swarm_auto = 0;
+		clear_flag.stop_swarm = 1;
+		clear_flag.pause_swarm = 0;
+		clear_flag.continue_swarm = 0;
+		_start_flag_pub.publish(clear_flag);
+
+		// 发送ACK：降落命令执行
+		publish_operation_ack(swarm_operation_ack_s::OP_LAND, 0, _group_id, true);
 		STATE = state::LAND;
 		return;
 	}
@@ -1150,7 +1527,13 @@ void Swarm_Node::handle_control_state(vehicle_status_s _state, uav_info_s _uav_i
 // 处理 LAND 状态
 void Swarm_Node::handle_land_state()
 {
-	if (_swarm_start_flag.start_swarm || _swarm_start_flag.start_swarm_auto) {
+	// 更新标志，确保能收到最新的命令
+	_swarm_start_flag_sub.copy(&_swarm_start_flag);
+
+	// 关键修复：在LAND状态下，只有当stop_swarm被清除且有新的起飞命令时才切换回去
+	// 这样可以防止降落过程中因为旧的起飞标志而被打断
+	if (_swarm_start_flag.stop_swarm == 0 &&
+	    (_swarm_start_flag.start_swarm || _swarm_start_flag.start_swarm_auto)) {
 		PX4_INFO("[Swarm] Received auto command in LAND state, switching to ARM state");
 
 		//  关键修复：根据start_swarm_auto或start_swarm选择正确的状态
@@ -1176,6 +1559,7 @@ void Swarm_Node::handle_land_state()
 		return;
 	}
 
+	// 执行降落
 	if (control_instance::getInstance()->Change_land()) {
 		STATE = state::DISARM;
 	}
@@ -1303,10 +1687,36 @@ bool Swarm_Node::uav_takeoff_altitude(matrix::Vector3f vehicle_own_position, mat
 		control_instance::getInstance()->Control_pos_vel_yaw(
 			_sp_position, _sp_vel, target_yaw, target_yawspeed);
 
-		PX4_INFO("Follower is climbing to %.2f meters... Current altitude: %.2f",
-			 (double)takeoff_altitude, (double)_vehicle_local_position.z);
+		// 爬升日志（每6秒输出一次）
+		static uint64_t last_climb_log = 0;
+		uint64_t now = hrt_absolute_time();
+		if (now - last_climb_log > 6000000) {
+			PX4_INFO("Follower is climbing to %.2f meters... Current altitude: %.2f",
+				 (double)takeoff_altitude, (double)_vehicle_local_position.z);
+			last_climb_log = now;
+		}
 		return true;
 	}
 	return false;
 }
 
+
+/**
+ * @brief 发布操作确认消息
+ * @param op_type 操作类型 (OP_GROUP_CHANGE=1, OP_LEADER_CHANGE=2)
+ * @param old_val 操作前的值
+ * @param new_val 操作后的值
+ * @param success 操作是否成功
+ */
+void Swarm_Node::publish_operation_ack(uint8_t op_type, uint32_t old_val, uint32_t new_val, bool success)
+{
+	swarm_operation_ack_s ack{};
+	ack.timestamp = hrt_absolute_time();
+	ack.target_system = static_cast<uint8_t>(vehicle_id);
+	ack.operation_type = op_type;
+	ack.result = success ? swarm_operation_ack_s::RESULT_SUCCESS : swarm_operation_ack_s::RESULT_FAILED;
+	ack.old_value = old_val;
+	ack.new_value = new_val;
+
+	_swarm_op_ack_pub.publish(ack);
+}

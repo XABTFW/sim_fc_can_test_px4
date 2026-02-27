@@ -1,0 +1,91 @@
+降落功能修复说明
+==================
+
+问题描述：
+---------
+点击地面站的降落按钮后，主机处于 HOLD 模式时没有反应，从机处于 OFFBOARD 模式也不降落。
+从机会进入 LAND 状态，但立即又切换回 ARM_OFFBOARD 状态，无法真正降落。
+
+问题原因：
+---------
+有两个问题导致降落功能失效：
+
+问题1：主机在暂停状态下不响应降落命令
+在 swarm_node.cpp 的 handle_control_state() 函数中，主机在暂停状态（HOLD模式）时会提前 return，
+导致后续的降落命令检查代码（第1408行）根本不会被执行。
+
+代码执行流程：
+1. 主机在 HOLD 模式下，_swarm_start_flag.pause_swarm == 1
+2. 执行到第1245行的 return，提前退出函数
+3. 第1408行的降落检查代码永远不会被执行：
+   if (_swarm_start_flag.stop_swarm == 1 || _uav_info.land == 1)
+
+问题2：从机进入 LAND 状态后又切换回 ARM_OFFBOARD
+在 handle_land_state() 函数中，如果 start_swarm 或 start_swarm_auto 标志还是 1（起飞时设置的），
+从机就会从 LAND 状态切换回 ARM_OFFBOARD 状态。
+
+代码执行流程：
+1. 起飞时设置了 start_swarm 或 start_swarm_auto = 1
+2. 降落命令只设置了 stop_swarm = 1，但没有清除 start_swarm 标志
+3. 从机进入 LAND 状态后，检查到 start_swarm 还是 1，就又切换回了 ARM_OFFBOARD
+4. 日志显示：
+   WARN [swarm_node] Swarm termination triggered, landing...
+   INFO [swarm_node] [Swarm] Received auto command in LAND state, switching to ARM state
+   INFO [swarm_node] [从机] 切换到ARM_OFFBOARD状态
+
+修复方案：
+---------
+修复1：在主机的暂停/继续检查之前，先检查降落命令
+这样即使主机处于暂停状态，也能响应降落命令。
+
+修复2：在进入 LAND 状态时，清除所有起飞相关的标志
+确保飞机进入 LAND 状态后不会再切换回飞行状态。
+
+修改位置：
+---------
+1. PX4_Swarm/src/modules/swarm_node/swarm_node.cpp 第1234行（主机降落检查）
+2. PX4_Swarm/src/modules/swarm_node/swarm_node.cpp 第645行（从机初始降落检查）
+3. PX4_Swarm/src/modules/swarm_node/swarm_node.cpp 第1428行（从机 CONTROL 状态降落检查）
+
+修改内容：
+---------
+在所有降落命令检查处，添加清除起飞标志的代码：
+
+		// 清除起飞标志，防止在 LAND 状态下又切换回飞行状态
+		swarm_start_flag_s clear_flag{};
+		clear_flag.start_swarm = 0;
+		clear_flag.start_swarm_auto = 0;
+		clear_flag.stop_swarm = 1;
+		clear_flag.pause_swarm = 0;
+		clear_flag.continue_swarm = 0;
+		_start_flag_pub.publish(clear_flag);
+
+修复效果：
+---------
+1. 主机在任何状态下（包括 HOLD 模式）都能响应降落命令
+2. 从机在 OFFBOARD 模式下能正常降落
+3. 飞机进入 LAND 状态后不会再切换回飞行状态
+4. 降落命令的优先级高于暂停/继续命令
+
+测试步骤：
+---------
+1. 重新编译 PX4：cd PX4_Swarm && make px4_sitl_default
+2. 启动仿真
+3. 打开地面站 Myswarm 界面
+4. 让飞机起飞并执行任务
+5. 点击"暂停"按钮，主机进入 HOLD 模式
+6. 打开对应组的开关
+7. 点击"降落"按钮
+8. 观察主机和从机是否都开始降落并保持在 LAND 状态
+
+预期结果：
+---------
+主机从 HOLD 模式切换到 LAND 状态，从机从 OFFBOARD 模式切换到 LAND 状态，
+所有飞机开始降落并保持在 LAND 状态，不会再切换回飞行状态。
+
+日志应该显示：
+- WARN [swarm_node] [主机/从机] 收到降落命令，准备降落...
+- INFO [swarm_node] STATE = state::CONTROL;->state::LAND;
+- 飞机开始执行降落动作
+
+日期：2026-01-20
