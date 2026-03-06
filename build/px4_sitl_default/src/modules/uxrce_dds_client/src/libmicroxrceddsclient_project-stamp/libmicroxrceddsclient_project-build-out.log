@@ -19,7 +19,7 @@ loading initial cache file /home/btfw/bbb/PX4_Swarm/build/px4_sitl_default/src/m
 -- Check for working CXX compiler: /usr/bin/c++ - skipped
 -- Detecting CXX compile features
 -- Detecting CXX compile features - done
--- Configuring done (0.2s)
+-- Configuring done (0.4s)
 -- Generating done (0.0s)
 -- Build files have been written to: /home/btfw/bbb/PX4_Swarm/build/px4_sitl_default/src/modules/uxrce_dds_client/src/libmicroxrceddsclient_project-build/microcdr/src/microcdr-build
 [6/16] Performing build step for 'microcdr'
@@ -67,31 +67,31 @@ loading initial cache file /home/btfw/bbb/PX4_Swarm/build/px4_sitl_default/src/m
 -- Generating done (0.0s)
 -- Build files have been written to: /home/btfw/bbb/PX4_Swarm/build/px4_sitl_default/src/modules/uxrce_dds_client/src/libmicroxrceddsclient_project-build
 [14/16] Performing build step for 'uclient'
-[1/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/object_id.c.o
-[2/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/stream/input_best_effort_stream.c.o
-[3/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/stream/stream_id.c.o
+[1/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/stream/input_best_effort_stream.c.o
+[2/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/stream/stream_id.c.o
+[3/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/submessage.c.o
 [4/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/stream/output_best_effort_stream.c.o
-[5/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/submessage.c.o
-[6/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/serialization/xrce_header.c.o
-[7/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/common_create_entities.c.o
-[8/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/stream/stream_storage.c.o
-[9/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/stream/seq_num.c.o
-[10/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/serialization/xrce_subheader.c.o
+[5/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/stream/seq_num.c.o
+[6/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/object_id.c.o
+[7/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/serialization/xrce_subheader.c.o
+[8/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/serialization/xrce_header.c.o
+[9/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/common_create_entities.c.o
+[10/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/util/time.c.o
 [11/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/session_info.c.o
-[12/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/util/time.c.o
-[13/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/create_entities_ref.c.o
-[14/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/profile/transport/ip/udp/udp_transport.c.o
+[12/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/read_access.c.o
+[13/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/stream/stream_storage.c.o
+[14/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/create_entities_xml.c.o
 [15/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/util/ping.c.o
-[16/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/stream/input_reliable_stream.c.o
-[17/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/create_entities_xml.c.o
-[18/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/profile/transport/ip/ip_posix.c.o
-[19/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/read_access.c.o
-[20/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/profile/transport/serial/serial_transport.c.o
-[21/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/profile/transport/serial/serial_transport_posix.c.o
+[16/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/profile/transport/ip/udp/udp_transport.c.o
+[17/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/create_entities_ref.c.o
+[18/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/profile/transport/ip/udp/udp_transport_posix.c.o
+[19/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/profile/transport/serial/serial_transport.c.o
+[20/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/stream/input_reliable_stream.c.o
+[21/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/profile/transport/ip/ip_posix.c.o
 [22/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/create_entities_bin.c.o
-[23/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/profile/transport/ip/udp/udp_transport_posix.c.o
-[24/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/stream/output_reliable_stream.c.o
-[25/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/write_access.c.o
+[23/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/write_access.c.o
+[24/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/profile/transport/serial/serial_transport_posix.c.o
+[25/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/stream/output_reliable_stream.c.o
 [26/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/profile/transport/stream_framing/stream_framing_protocol.c.o
 [27/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/session/session.c.o
 [28/29] Building C object CMakeFiles/microxrcedds_client.dir/src/c/core/serialization/xrce_types.c.o

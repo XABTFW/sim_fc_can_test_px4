@@ -3,9 +3,9 @@
 /* Do not edit! */
 #pragma once
 
-#define PX4_GIT_VERSION_STR "73cd59d7205e26bb42f1a9ef246d513d0d404e46"
-#define PX4_GIT_VERSION_BINARY 0x73cd59d7205e26bb
-#define PX4_GIT_TAG_STR "v1.16.0-rc1-482-g73cd59d720"
+#define PX4_GIT_VERSION_STR "07c19ba67e35c6111ccea50158eef76814db8d83"
+#define PX4_GIT_VERSION_BINARY 0x07c19ba67e35c611
+#define PX4_GIT_TAG_STR "v1.16.0-rc1-483-g07c19ba67e"
 #define PX4_GIT_BRANCH_NAME "main"
 
 #define PX4_GIT_OEM_VERSION_STR  ""

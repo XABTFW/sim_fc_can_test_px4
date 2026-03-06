@@ -10337,7 +10337,7 @@ build src/lib/version/CMakeFiles/ver_gen | ${cmake_ninja_workdir}src/lib/version
 # Custom command for src/lib/version/build_git_version.h
 
 build src/lib/version/build_git_version.h | ${cmake_ninja_workdir}src/lib/version/build_git_version.h: CUSTOM_COMMAND /home/btfw/bbb/PX4_Swarm/src/lib/version/px_update_git_header.py /home/btfw/bbb/PX4_Swarm/.git/HEAD /home/btfw/bbb/PX4_Swarm/.git/index
-  COMMAND = cd /home/btfw/bbb/PX4_Swarm && /usr/bin/python3 /home/btfw/bbb/PX4_Swarm/src/lib/version/px_update_git_header.py /home/btfw/bbb/PX4_Swarm/build/px4_fmu-v5_default/src/lib/version/build_git_version.h --validate --git_tag 'v1.16.0-rc1-482-g73cd59d720'
+  COMMAND = cd /home/btfw/bbb/PX4_Swarm && /usr/bin/python3 /home/btfw/bbb/PX4_Swarm/src/lib/version/px_update_git_header.py /home/btfw/bbb/PX4_Swarm/build/px4_fmu-v5_default/src/lib/version/build_git_version.h --validate --git_tag 'v1.16.0-rc1-483-g07c19ba67e'
   DESC = Generating git version header
   restat = 1
 
