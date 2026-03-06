@@ -181,9 +181,11 @@ bool Swarm_Node::calculate_target_position(bool &formation_switching)
 	_final_target(0) = target_x;
 	_final_target(1) = target_y;
 
-	// 高度处理：主机现在发送的是NED z坐标（已取负值），直接使用
-	// 修复GPS漂移问题：不再使用ref_alt转换，避免GPS漂移导致高度差累积
-	_final_target(2) = -static_cast<float>(_leader_sp_glo_pos.alt);
+	// 高度处理：主机发送的是GPS MSL绝对高度，需要转换到从机的NED坐标系
+	// 公式：NED_z = ref_alt - MSL_altitude（NED向下为正）
+	// 这样主从机使用统一的GPS MSL基准，消除起飞点差异和累积误差
+	float leader_msl_alt = static_cast<float>(_leader_sp_glo_pos.alt);
+	_final_target(2) = _vehicle_local_position.ref_alt - leader_msl_alt;
 
 	// 检测编队切换（目标位置突变）
 	if (_last_target_valid) {

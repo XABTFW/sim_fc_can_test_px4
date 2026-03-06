@@ -46,7 +46,7 @@
 
 
 static_assert(static_cast<orb_id_size_t>(ORB_ID::swarm_mission_item) == 242, "ORB_ID index mismatch");
-ORB_DEFINE(swarm_mission_item, struct swarm_mission_item_s, 61, 1642022125u, static_cast<orb_id_size_t>(ORB_ID::swarm_mission_item), 1);
+ORB_DEFINE(swarm_mission_item, struct swarm_mission_item_s, 66, 2798702836u, static_cast<orb_id_size_t>(ORB_ID::swarm_mission_item), 1);
 
 
 void print_message(const orb_metadata *meta, const swarm_mission_item_s& message)

@@ -636,7 +636,7 @@ private:
 	unsigned short		_remote_port{DEFAULT_REMOTE_PORT_UDP};
 #endif // MAVLINK_UDP
 
-	uint8_t			_buf[MAVLINK_MAX_PACKET_LEN] {};
+	uint8_t			_buf[MAVLINK_MAX_PACKET_LEN * 4] {};  // 增大到 1120 字节 (280 * 4)
 	unsigned		_buf_fill{0};
 
 	bool			_tx_buffer_low{false};

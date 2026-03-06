@@ -43,7 +43,7 @@
 
 static inline constexpr int ucdr_topic_size_swarm_mission_item()
 {
-	return 63;
+	return 71;
 }
 
 static inline bool ucdr_serialize_swarm_mission_item(const void* data, ucdrBuffer& buf, int64_t time_offset = 0)
@@ -76,6 +76,20 @@ static inline bool ucdr_serialize_swarm_mission_item(const void* data, ucdrBuffe
 	memcpy(buf.iterator, &topic.current_seq, sizeof(topic.current_seq));
 	buf.iterator += sizeof(topic.current_seq);
 	buf.offset += sizeof(topic.current_seq);
+	static_assert(sizeof(topic.batch_start_seq) == 2, "size mismatch");
+	memcpy(buf.iterator, &topic.batch_start_seq, sizeof(topic.batch_start_seq));
+	buf.iterator += sizeof(topic.batch_start_seq);
+	buf.offset += sizeof(topic.batch_start_seq);
+	static_assert(sizeof(topic.batch_end_seq) == 2, "size mismatch");
+	memcpy(buf.iterator, &topic.batch_end_seq, sizeof(topic.batch_end_seq));
+	buf.iterator += sizeof(topic.batch_end_seq);
+	buf.offset += sizeof(topic.batch_end_seq);
+	static_assert(sizeof(topic.batch_id) == 1, "size mismatch");
+	memcpy(buf.iterator, &topic.batch_id, sizeof(topic.batch_id));
+	buf.iterator += sizeof(topic.batch_id);
+	buf.offset += sizeof(topic.batch_id);
+	buf.iterator += 1; // padding
+	buf.offset += 1; // padding
 	static_assert(sizeof(topic.seq) == 2, "size mismatch");
 	memcpy(buf.iterator, &topic.seq, sizeof(topic.seq));
 	buf.iterator += sizeof(topic.seq);
@@ -84,6 +98,8 @@ static inline bool ucdr_serialize_swarm_mission_item(const void* data, ucdrBuffe
 	memcpy(buf.iterator, &topic.nav_cmd, sizeof(topic.nav_cmd));
 	buf.iterator += sizeof(topic.nav_cmd);
 	buf.offset += sizeof(topic.nav_cmd);
+	buf.iterator += 2; // padding
+	buf.offset += 2; // padding
 	static_assert(sizeof(topic.lat) == 8, "size mismatch");
 	memcpy(buf.iterator, &topic.lat, sizeof(topic.lat));
 	buf.iterator += sizeof(topic.lat);
@@ -157,6 +173,20 @@ static inline bool ucdr_deserialize_swarm_mission_item(ucdrBuffer& buf, swarm_mi
 	memcpy(&topic.current_seq, buf.iterator, sizeof(topic.current_seq));
 	buf.iterator += sizeof(topic.current_seq);
 	buf.offset += sizeof(topic.current_seq);
+	static_assert(sizeof(topic.batch_start_seq) == 2, "size mismatch");
+	memcpy(&topic.batch_start_seq, buf.iterator, sizeof(topic.batch_start_seq));
+	buf.iterator += sizeof(topic.batch_start_seq);
+	buf.offset += sizeof(topic.batch_start_seq);
+	static_assert(sizeof(topic.batch_end_seq) == 2, "size mismatch");
+	memcpy(&topic.batch_end_seq, buf.iterator, sizeof(topic.batch_end_seq));
+	buf.iterator += sizeof(topic.batch_end_seq);
+	buf.offset += sizeof(topic.batch_end_seq);
+	static_assert(sizeof(topic.batch_id) == 1, "size mismatch");
+	memcpy(&topic.batch_id, buf.iterator, sizeof(topic.batch_id));
+	buf.iterator += sizeof(topic.batch_id);
+	buf.offset += sizeof(topic.batch_id);
+	buf.iterator += 1; // padding
+	buf.offset += 1; // padding
 	static_assert(sizeof(topic.seq) == 2, "size mismatch");
 	memcpy(&topic.seq, buf.iterator, sizeof(topic.seq));
 	buf.iterator += sizeof(topic.seq);
@@ -165,6 +195,8 @@ static inline bool ucdr_deserialize_swarm_mission_item(ucdrBuffer& buf, swarm_mi
 	memcpy(&topic.nav_cmd, buf.iterator, sizeof(topic.nav_cmd));
 	buf.iterator += sizeof(topic.nav_cmd);
 	buf.offset += sizeof(topic.nav_cmd);
+	buf.iterator += 2; // padding
+	buf.offset += 2; // padding
 	static_assert(sizeof(topic.lat) == 8, "size mismatch");
 	memcpy(&topic.lat, buf.iterator, sizeof(topic.lat));
 	buf.iterator += sizeof(topic.lat);

@@ -4623,7 +4623,7 @@ static constexpr param_info_s parameters[] = {
 
 	{
 		.name = "COM_RC_IN_MODE",
-		.val = { .i = 3},
+		.val = { .i = 0},
 	},
 
 	{

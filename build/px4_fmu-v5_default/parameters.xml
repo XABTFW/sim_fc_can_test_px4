@@ -6684,7 +6684,7 @@ External modes requiring stick input will still failsafe.</long_desc>
       <max>1500</max>
       <unit>ms</unit>
     </parameter>
-    <parameter name="COM_RC_IN_MODE" default="3" type="INT32">
+    <parameter name="COM_RC_IN_MODE" default="0" type="INT32">
       <short_desc>RC control input mode</short_desc>
       <long_desc>A value of 0 enables RC transmitter control (only). A valid RC transmitter calibration is required.
 A value of 1 allows joystick control only. RC input handling and the associated checks are disabled.

@@ -22,9 +22,9 @@ void PositionSharing::publish_position(uint8_t mavid,
 	pos.is_leader = is_leader;
 	pos.lat = sensor_gps.latitude_deg;
 	pos.lon = sensor_gps.longitude_deg;
-	// 修复GPS漂移问题：发送NED z坐标（取负值转为高度），而不是GPS MSL高度
-	// 这样主从机都使用各自EKF估计的本地坐标，不受GPS漂移影响
-	pos.alt = -vehicle_local_position.z;
+	// 使用GPS MSL绝对高度，避免相对高度累积误差和起飞点差异
+	// altitude_msl_m 是GPS提供的平均海平面高度，所有飞机使用统一基准
+	pos.alt = sensor_gps.altitude_msl_m;
 	pos.vx = vehicle_local_position.vx;
 	pos.vy = vehicle_local_position.vy;
 	pos.vz = vehicle_local_position.vz;

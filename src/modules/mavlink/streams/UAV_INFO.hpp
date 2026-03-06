@@ -57,7 +57,12 @@ public:
 	}
 
 private:
-	explicit MavlinkStreamUavInfo(Mavlink *mavlink) : MavlinkStream(mavlink) {}
+	explicit MavlinkStreamUavInfo(Mavlink *mavlink) : MavlinkStream(mavlink)
+	{
+		// 缓存参数句柄，避免每次send()都调用param_find()
+		_param_leader = param_find("SWARM_SET_LEADER");
+		_param_group = param_find("SWARM_GROUP_ID");
+	}
 
 	uORB::Subscription _lpos_sub{ORB_ID(vehicle_local_position)};
 	uORB::Subscription _trajectory_sub{ORB_ID(trajectory_setpoint)};
@@ -71,21 +76,23 @@ private:
 	// 用于判断是否为主机（每次都检查，支持动态切换）
 	bool _is_leader{false};
 
+	// 缓存参数句柄
+	param_t _param_leader{PARAM_INVALID};
+	param_t _param_group{PARAM_INVALID};
+
 	bool send() override
 	{
 		// 每次都检查是否为主机，支持 QGC 动态切换主机
 		int32_t swarm_set_leader = 0;
-		param_t param_leader = param_find("SWARM_SET_LEADER");
-		if (param_leader != PARAM_INVALID) {
-			param_get(param_leader, &swarm_set_leader);
+		if (_param_leader != PARAM_INVALID) {
+			param_get(_param_leader, &swarm_set_leader);
 			_is_leader = (swarm_set_leader == 1);
 		}
 
 		// 获取组号
 		int32_t group_id = 1;
-		param_t param_group = param_find("SWARM_GROUP_ID");
-		if (param_group != PARAM_INVALID) {
-			param_get(param_group, &group_id);
+		if (_param_group != PARAM_INVALID) {
+			param_get(_param_group, &group_id);
 		}
 
 		// 始终发送位置信息，不依赖于位置是否更新

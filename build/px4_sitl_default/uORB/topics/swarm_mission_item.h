@@ -42,8 +42,8 @@
 
 #ifndef __cplusplus
 #define SWARM_MISSION_ITEM_SYNC_SINGLE 0
-#define SWARM_MISSION_ITEM_SYNC_START 1
-#define SWARM_MISSION_ITEM_SYNC_END 2
+#define SWARM_MISSION_ITEM_SYNC_BATCH_START 1
+#define SWARM_MISSION_ITEM_SYNC_BATCH_END 2
 #define SWARM_MISSION_ITEM_SYNC_CLEAR 3
 
 #endif
@@ -65,20 +65,23 @@ struct swarm_mission_item_s {
 	float time_inside;
 	uint16_t total_count;
 	uint16_t current_seq;
+	uint16_t batch_start_seq;
+	uint16_t batch_end_seq;
 	uint16_t seq;
 	uint16_t nav_cmd;
 	uint8_t group_id;
 	uint8_t leader_id;
+	uint8_t batch_id;
 	bool autocontinue;
 	uint8_t sync_type;
 	bool is_relay;
-	uint8_t _padding0[3]; // required for logger
+	uint8_t _padding0[6]; // required for logger
 
 
 #ifdef __cplusplus
 	static constexpr uint8_t SYNC_SINGLE = 0;
-	static constexpr uint8_t SYNC_START = 1;
-	static constexpr uint8_t SYNC_END = 2;
+	static constexpr uint8_t SYNC_BATCH_START = 1;
+	static constexpr uint8_t SYNC_BATCH_END = 2;
 	static constexpr uint8_t SYNC_CLEAR = 3;
 
 #endif
