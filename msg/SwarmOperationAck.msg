@@ -5,6 +5,7 @@ uint8 operation_type      # operation type
 uint8 result              # operation result
 uint32 old_value          # previous value before operation
 uint32 new_value          # new value after operation
+char[17] param_name       # parameter name (for GCS param set confirmation)
 
 # Operation type constants
 uint8 OP_GROUP_CHANGE = 1
@@ -13,6 +14,7 @@ uint8 OP_TAKEOFF = 3
 uint8 OP_LAND = 4
 uint8 OP_PAUSE = 5
 uint8 OP_CONTINUE = 6
+uint8 OP_GCS_PARAM_SET = 7  # GCS parameter set confirmation
 
 # Result constants
 uint8 RESULT_SUCCESS = 0

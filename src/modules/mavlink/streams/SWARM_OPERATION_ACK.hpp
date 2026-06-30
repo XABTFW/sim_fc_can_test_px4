@@ -70,6 +70,8 @@ private:
 			msg.result = ack.result;
 			msg.old_value = ack.old_value;
 			msg.new_value = ack.new_value;
+			strncpy(msg.param_name, ack.param_name, sizeof(msg.param_name) - 1);
+			msg.param_name[sizeof(msg.param_name) - 1] = '\0';
 
 			mavlink_msg_swarm_operation_ack_send_struct(_mavlink->get_channel(), &msg);
 			return true;
