@@ -1,7 +1,0 @@
-/home/btfw/bbb/PX4_Swarm/build/px4_fmu-v5_default/src/modules/uxrce_dds_client/src/libmicroxrceddsclient_project-build/CMakeFiles/microxrcedds_client.dir
-/home/btfw/bbb/PX4_Swarm/build/px4_fmu-v5_default/src/modules/uxrce_dds_client/src/libmicroxrceddsclient_project-build/CMakeFiles/edit_cache.dir
-/home/btfw/bbb/PX4_Swarm/build/px4_fmu-v5_default/src/modules/uxrce_dds_client/src/libmicroxrceddsclient_project-build/CMakeFiles/rebuild_cache.dir
-/home/btfw/bbb/PX4_Swarm/build/px4_fmu-v5_default/src/modules/uxrce_dds_client/src/libmicroxrceddsclient_project-build/CMakeFiles/list_install_components.dir
-/home/btfw/bbb/PX4_Swarm/build/px4_fmu-v5_default/src/modules/uxrce_dds_client/src/libmicroxrceddsclient_project-build/CMakeFiles/install.dir
-/home/btfw/bbb/PX4_Swarm/build/px4_fmu-v5_default/src/modules/uxrce_dds_client/src/libmicroxrceddsclient_project-build/CMakeFiles/install/local.dir
-/home/btfw/bbb/PX4_Swarm/build/px4_fmu-v5_default/src/modules/uxrce_dds_client/src/libmicroxrceddsclient_project-build/CMakeFiles/install/strip.dir

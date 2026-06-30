@@ -41,6 +41,7 @@
  */
 
 #include <stdio.h>
+#include <inttypes.h>
 
 #include "mavlink_parameters.h"
 #include "mavlink_main.h"
@@ -131,7 +132,49 @@ MavlinkParametersManager::handle_message(const mavlink_message_t *msg)
 
 				} else {
 					// According to the mavlink spec we should always acknowledge a write operation.
+
+					// Get old value before setting parameter (for GCS swarm param confirmation)
+					bool is_swarm_param = (strncmp(name, "SWARM_GROUP_ID", MAVLINK_MSG_PARAM_VALUE_FIELD_PARAM_ID_LEN) == 0 ||
+					                       strncmp(name, "SWARM_SET_LEADER", MAVLINK_MSG_PARAM_VALUE_FIELD_PARAM_ID_LEN) == 0 ||
+					                       strncmp(name, "SWARM_X_OFFSET", MAVLINK_MSG_PARAM_VALUE_FIELD_PARAM_ID_LEN) == 0 ||
+					                       strncmp(name, "SWARM_Y_OFFSET", MAVLINK_MSG_PARAM_VALUE_FIELD_PARAM_ID_LEN) == 0 ||
+					                       strncmp(name, "SWARM_Z_OFFSET", MAVLINK_MSG_PARAM_VALUE_FIELD_PARAM_ID_LEN) == 0);
+
+					uint32_t old_value = 0;
+					if (is_swarm_param) {
+						if (param_type(param) == PARAM_TYPE_INT32) {
+							int32_t tmp;
+							param_get(param, &tmp);
+							old_value = (uint32_t)tmp;
+						} else if (param_type(param) == PARAM_TYPE_FLOAT) {
+							float tmp;
+							param_get(param, &tmp);
+							memcpy(&old_value, &tmp, sizeof(uint32_t));
+						}
+					}
+
+					// Set the parameter value
 					param_set(param, &(set.param_value));
+
+					// Log GCS swarm parameter set confirmation
+					if (is_swarm_param) {
+						uint32_t new_value = 0;
+						if (param_type(param) == PARAM_TYPE_INT32) {
+							int32_t tmp;
+							param_get(param, &tmp);
+							new_value = (uint32_t)tmp;
+						} else if (param_type(param) == PARAM_TYPE_FLOAT) {
+							float tmp;
+							param_get(param, &tmp);
+							memcpy(&new_value, &tmp, sizeof(uint32_t));
+						}
+						PX4_INFO("[GCS PARAM SET] 飞机%d: %s 从%" PRIu32 "变更为%" PRIu32,
+							 mavlink_system.sysid,
+							 name,
+							 old_value,
+							 new_value);
+					}
+
 					send_param(param);
 				}
 			}

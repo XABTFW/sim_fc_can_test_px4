@@ -61,10 +61,17 @@
 #include <nuttx/mmcsd.h>
 #include <nuttx/analog/adc.h>
 #include <nuttx/mm/gran.h>
+#include <nuttx/net/netdev.h>
 #include <chip.h>
 #include <stm32_uart.h>
 #include <arch/board/board.h>
 #include "arm_internal.h"
+
+#ifdef CONFIG_STM32H7_FDCAN1
+int stm32_fdcansockinitialize(int intf);
+FAR struct net_driver_s *netdev_findbyname(FAR const char *ifname);
+int netdev_ifup(FAR struct net_driver_s *dev);
+#endif
 
 #include <drivers/drv_hrt.h>
 #include <drivers/drv_board_led.h>
@@ -212,6 +219,58 @@ __EXPORT int board_app_initialize(uintptr_t arg)
 	/* Need hrt running before using the ADC */
 
 	px4_platform_init();
+
+	{
+		int ret_can = stm32_fdcansockinitialize(0);
+
+		if (ret_can < 0) {
+			syslog(LOG_ERR, "[boot] FDCAN1 initialization failed: %d\n", ret_can);
+		} else {
+			syslog(LOG_INFO, "[boot] FDCAN1 initialized as can0\n");
+
+			usleep(100000);
+			FAR struct net_driver_s *dev = netdev_findbyname("can0");
+
+			if (dev != NULL) {
+				ret_can = netdev_ifup(dev);
+
+				if (ret_can < 0) {
+					syslog(LOG_ERR, "[boot] Failed to bring up can0: %d\n", ret_can);
+				} else {
+					syslog(LOG_INFO, "[boot] can0 interface is UP and RUNNING\n");
+				}
+			} else {
+				syslog(LOG_ERR, "[boot] can0 device not found\n");
+			}
+		}
+	}
+
+#ifdef CONFIG_STM32H7_FDCAN2
+	{
+		int ret_can = stm32_fdcansockinitialize(1);
+
+		if (ret_can < 0) {
+			syslog(LOG_ERR, "[boot] FDCAN2 initialization failed: %d\n", ret_can);
+		} else {
+			syslog(LOG_INFO, "[boot] FDCAN2 initialized as can1\n");
+
+			usleep(100000);
+			FAR struct net_driver_s *dev = netdev_findbyname("can1");
+
+			if (dev != NULL) {
+				ret_can = netdev_ifup(dev);
+
+				if (ret_can < 0) {
+					syslog(LOG_ERR, "[boot] Failed to bring up can1: %d\n", ret_can);
+				} else {
+					syslog(LOG_INFO, "[boot] can1 interface is UP and RUNNING\n");
+				}
+			} else {
+				syslog(LOG_ERR, "[boot] can1 device not found\n");
+			}
+		}
+	}
+#endif
 
 
 	if (OK == board_determine_hw_info()) {

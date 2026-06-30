@@ -24,7 +24,9 @@
 #include <uORB/topics/follower_info.h>
 #include <uORB/topics/swarm_start_flag.h>
 #include <uORB/topics/leader_id.h>
+#include <uORB/topics/swarm_mission_item.h>
 #include <uORB/topics/swarm_operation_ack.h>
+#include <uORB/topics/home_position.h>
 #include "position_sharing.hpp"
 #include "velocity_obstacle_controller.hpp"
 #include "formation_planner.hpp"
@@ -132,6 +134,16 @@ private:
 	// 发布操作确认消息
 	void publish_operation_ack(uint8_t op_type, uint32_t old_val, uint32_t new_val, bool success);
 
+	// 中继测试消息处理（用于验证 GCS 透明转发链路）
+	void handle_relay_test_messages();
+	bool publish_relay_test_message(uint32_t value, uint16_t hop_count, uint16_t max_hops,
+				       uint16_t origin_sysid);
+	bool handle_relay_test_send_command(int argc, char *argv[]);
+
+	// 高度补偿相关
+	void calculate_height_compensation();  // 计算高度补偿值
+	void apply_height_compensation();  // 应用高度补偿
+
 	enum state {
 		INIT = 0,
 		ARM_OFFBOARD,
@@ -172,8 +184,8 @@ private:
 	bool _using_detour_waypoint{false};  // 是否正在使用绕行航点
 	matrix::Vector3f _final_target{0.f, 0.f, 0.f};  // 最终目标（编队位置）
 
-	bool _set_as_leader;
-	int  _group_id;
+	bool _set_as_leader{false};
+	int  _group_id{1};
 	bool first_loop = 1;
 
 	// 从机间位置共享管理器
@@ -201,6 +213,12 @@ private:
 	OtherVehiclePosition _filtered_avoidance_targets[MAX_SWARM_SIZE];
 	int _filtered_target_count{0};
 
+	// 高度补偿相关（解决home position z基准不一致问题）
+	float _height_offset_compensation{0.0f};  // 高度补偿值
+	bool _height_compensation_initialized{false};  // 是否已初始化高度补偿
+	float _leader_home_z{0.0f};  // 主机的home position z值
+	float _follower_home_z{0.0f};  // 从机的home position z值
+
 	// Subscriptions
 
 
@@ -211,11 +229,14 @@ private:
 	uORB::Subscription _sensor_gps_sub{ORB_ID(sensor_gps)};
 	uORB::Subscription _uav_info_sub{ORB_ID(uav_info)};
 	uORB::Subscription _swarm_start_flag_sub{ORB_ID(swarm_start_flag)};
+	uORB::Subscription _home_position_sub{ORB_ID(home_position)};
+	uORB::Subscription _swarm_mission_item_sub{ORB_ID(swarm_mission_item)};
 
 	uORB::Publication<leader_id_s>   			_group_id_pub{ORB_ID(leader_id)};
 	uORB::Publication<swarm_start_flag_s>			_start_flag_pub{ORB_ID(swarm_start_flag)};
 
 	uORB::Publication<uav_info_s>			_uav_info_pub{ORB_ID(uav_info)};
+	uORB::Publication<swarm_mission_item_s>	_swarm_mission_item_pub{ORB_ID(swarm_mission_item)};
 	uORB::Publication<swarm_operation_ack_s>	_swarm_op_ack_pub{ORB_ID(swarm_operation_ack)};
 
 	// Performance (perf) counters

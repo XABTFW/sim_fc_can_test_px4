@@ -60,10 +60,22 @@
 #include <nuttx/mmcsd.h>
 #include <nuttx/analog/adc.h>
 #include <nuttx/mm/gran.h>
+extern "C" {
+#include <nuttx/net/netdev.h>
+}
 #include <chip.h>
 #include <stm32_uart.h>
 #include <arch/board/board.h>
 #include "arm_internal.h"
+
+extern "C" {
+#ifdef CONFIG_STM32H7_FDCAN1
+FAR struct net_driver_s *netdev_findbyname(FAR const char *ifname);
+# ifdef CONFIG_NETDEV_LATEINIT
+int stm32_fdcansockinitialize(int intf);
+# endif
+#endif
+}
 
 #include <drivers/drv_hrt.h>
 #include <drivers/drv_board_led.h>
@@ -94,6 +106,44 @@ extern void led_init(void);
 extern void led_on(int led);
 extern void led_off(int led);
 __END_DECLS
+
+#ifdef CONFIG_STM32H7_FDCAN1
+static int board_bringup_can_interface(int intf, const char *ifname)
+{
+	int ret = OK;
+
+#ifdef CONFIG_NETDEV_LATEINIT
+	ret = stm32_fdcansockinitialize(intf);
+
+	if (ret < 0) {
+		syslog(LOG_ERR, "[boot] FDCAN%d initialization failed: %d\n", intf + 1, ret);
+		return ret;
+	}
+
+	syslog(LOG_INFO, "[boot] FDCAN%d initialized as %s\n", intf + 1, ifname);
+#else
+	syslog(LOG_INFO, "[boot] %s already registered during early net init\n", ifname);
+#endif
+
+	usleep(100000);
+	FAR struct net_driver_s *dev = netdev_findbyname(ifname);
+
+	if (dev == nullptr) {
+		syslog(LOG_ERR, "[boot] %s device not found\n", ifname);
+		return -ENODEV;
+	}
+
+	ret = netdev_ifup(dev);
+
+	if (ret < 0) {
+		syslog(LOG_ERR, "[boot] Failed to bring up %s: %d\n", ifname, ret);
+		return ret;
+	}
+
+	syslog(LOG_INFO, "[boot] %s interface is UP and RUNNING\n", ifname);
+	return OK;
+}
+#endif
 
 
 /************************************************************************************
@@ -226,6 +276,18 @@ __EXPORT int board_app_initialize(uintptr_t arg)
 	/* Need hrt running before using the ADC */
 
 	px4_platform_init();
+
+#ifdef CONFIG_STM32H7_FDCAN1
+	{
+		board_bringup_can_interface(0, "can0");
+	}
+#endif
+
+#ifdef CONFIG_STM32H7_FDCAN2
+	{
+		board_bringup_can_interface(1, "can1");
+	}
+#endif
 
 	// Use the default HW_VER_REV(0x0,0x0) for Ramtron
 

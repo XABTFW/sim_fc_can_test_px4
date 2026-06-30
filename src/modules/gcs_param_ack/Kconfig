@@ -1,0 +1,14 @@
+menuconfig MODULES_GCS_PARAM_ACK
+	bool "GCS Parameter Acknowledgment Module"
+	default n
+	---help---
+		Enable GCS parameter acknowledgment module for monitoring and confirming
+		parameter changes from ground control station. This module publishes
+		acknowledgment messages when specific swarm parameters are changed.
+
+		Monitored parameters:
+		- SWARM_GROUP_ID
+		- SWARM_SET_LEADER
+		- SWARM_X_OFFSET
+		- SWARM_Y_OFFSET
+		- SWARM_Z_OFFSET

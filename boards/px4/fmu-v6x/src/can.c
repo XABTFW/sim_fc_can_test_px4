@@ -37,16 +37,16 @@
  * Board-specific CAN functions.
  */
 
-#if !defined(CONFIG_CAN)
-
 #include <stdint.h>
 
 #include "board_config.h"
 
-
 __EXPORT
 uint16_t board_get_can_interfaces(void)
 {
+#ifdef UAVCAN_NUM_IFACES_RUNTIME
+	return UAVCAN_NUM_IFACES_RUNTIME;
+#else
 	uint16_t enabled_interfaces = 0x3;
 
 	if (!PX4_MFT_HW_SUPPORTED(PX4_MFT_CAN2)) {
@@ -54,9 +54,10 @@ uint16_t board_get_can_interfaces(void)
 	}
 
 	return enabled_interfaces;
+#endif
 }
 
-#else
+#if defined(CONFIG_CAN) && !defined(CONFIG_STM32H7_FDCAN)
 
 #include <errno.h>
 #include <debug.h>
@@ -66,10 +67,7 @@ uint16_t board_get_can_interfaces(void)
 
 #include "chip.h"
 #include "arm_internal.h"
-
-#include "chip.h"
 #include "stm32_can.h"
-#include "board_config.h"
 
 /************************************************************************************
  * Pre-processor Definitions
@@ -139,4 +137,15 @@ int can_devinit(void)
 
 	return OK;
 }
-#endif /* CONFIG_CAN */
+
+#endif /* defined(CONFIG_CAN) && !defined(CONFIG_STM32H7_FDCAN) */
+
+#if defined(CONFIG_CAN) && defined(CONFIG_STM32H7_FDCAN)
+
+int can_devinit(void)
+{
+	/* STM32H7 boards bring up CAN as SocketCAN from init.cpp. */
+	return 0;
+}
+
+#endif /* defined(CONFIG_CAN) && defined(CONFIG_STM32H7_FDCAN) */

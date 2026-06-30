@@ -1,0 +1,5 @@
+menuconfig DRIVERS_HYBRID_BMS_CAN
+	bool "hybrid_bms_can"
+	default n
+	---help---
+		CAN FD driver and simulator for the 100S1P hybrid battery protocol.

@@ -37,6 +37,7 @@
 #include <uORB/topics/trajectory_setpoint.h>
 #include <uORB/topics/vehicle_status.h>
 #include <uORB/topics/sensor_gps.h>
+#include <uORB/topics/home_position.h>
 #include <lib/geo/geo.h>
 #include <drivers/drv_hrt.h>
 
@@ -68,6 +69,7 @@ private:
 	uORB::Subscription _trajectory_sub{ORB_ID(trajectory_setpoint)};
 	uORB::Subscription _vehicle_status_sub{ORB_ID(vehicle_status)};
 	uORB::Subscription _gps_sub{ORB_ID(sensor_gps)};
+	uORB::Subscription _home_position_sub{ORB_ID(home_position)};
 
 	MapProjection _global_local_proj_ref{};
 	double _ref_lat{0.0};
@@ -102,11 +104,13 @@ private:
 		trajectory_setpoint_s trajectory;
 		vehicle_status_s vehicle_status;
 		sensor_gps_s gps;
+		home_position_s home;
 
 		_lpos_sub.copy(&local_pos);
 		_trajectory_sub.copy(&trajectory);
 		_vehicle_status_sub.copy(&vehicle_status);
 		_gps_sub.copy(&gps);
+		_home_position_sub.copy(&home);
 
 		// 填充 MAVLink 消息
 		mavlink_uav_info_t msg{};;
@@ -153,6 +157,13 @@ private:
 
 		msg.yaw = local_pos.heading;
 		msg.yaw_speed = local_pos.delta_heading;
+
+		// ★★★ 主机在yaw字段中携带home.z，用于从机高度补偿 ★★★
+		if (_is_leader && home.valid_lpos) {
+			// 使用特殊编码：yaw = home.z + 1000
+			// 这样从机可以识别并提取home.z值
+			msg.yaw = home.z + 1000.0f;
+		}
 
 		// 检查是否处于降落状态（Bit 0）
 		// 检查是否已到达目标位置（Bit 1）- 用于避撞优先级

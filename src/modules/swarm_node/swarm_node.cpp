@@ -1,6 +1,34 @@
 #include "swarm_node.hpp"
+#include <cstdlib>
+#include <cstring>
 
 using namespace matrix;
+
+namespace
+{
+static constexpr uint16_t kRelayTestNavCmd = 65535u;
+static constexpr uint16_t kRelayTestDefaultMaxHops = 1;
+
+#if defined(__PX4_POSIX)
+static constexpr int kRelayTestDelta = 1;
+static constexpr const char *kRelayTestEndpoint = "仿真";
+#else
+static constexpr int kRelayTestDelta = -1;
+static constexpr const char *kRelayTestEndpoint = "实机";
+#endif
+
+int32_t get_current_mav_sys_id(int32_t fallback)
+{
+	int32_t sysid = fallback;
+	const param_t param_id = param_find("MAV_SYS_ID");
+
+	if (param_id != PARAM_INVALID) {
+		param_get(param_id, &sysid);
+	}
+
+	return sysid;
+}
+} // namespace
 
 Swarm_Node::Swarm_Node() :
 	ModuleParams(nullptr),
@@ -16,6 +44,140 @@ Swarm_Node::~Swarm_Node()
 {
 	perf_free(_loop_perf);
 	perf_free(_loop_interval_perf);
+}
+
+void Swarm_Node::handle_relay_test_messages()
+{
+	swarm_mission_item_s item{};
+	const uint8_t current_group = static_cast<uint8_t>(_param_swarm_group_id.get());
+	const int32_t current_sysid = get_current_mav_sys_id(vehicle_id);
+	vehicle_id = current_sysid;
+
+	while (_swarm_mission_item_sub.update(&item)) {
+		if (item.nav_cmd != kRelayTestNavCmd || item.sync_type != swarm_mission_item_s::SYNC_SINGLE) {
+			continue;
+		}
+
+		if (item.group_id != current_group) {
+			continue;
+		}
+
+		// 忽略本机直接发布到 uORB 的起发消息，避免本机先处理再经 GCS 转发。
+		if (item.leader_id == static_cast<uint8_t>(current_sysid)) {
+			continue;
+		}
+
+		int64_t transformed_value = static_cast<int64_t>(item.mission_id) + kRelayTestDelta;
+
+		if (transformed_value < 0) {
+			transformed_value = 0;
+		}
+
+		if (transformed_value > static_cast<int64_t>(UINT32_MAX)) {
+			transformed_value = UINT32_MAX;
+		}
+
+		const uint32_t next_value = static_cast<uint32_t>(transformed_value);
+		const uint16_t origin_sysid = item.seq > 0 ? item.seq : item.leader_id;
+
+		PX4_INFO("[RelayTest][%s] 飞机%d 收到飞机%u的值=%lu, 处理后=%lu, hop=%u/%u, origin=%u",
+			 kRelayTestEndpoint,
+			 static_cast<int>(current_sysid),
+			 static_cast<unsigned>(item.leader_id),
+			 (unsigned long)item.mission_id,
+			 (unsigned long)next_value,
+			 static_cast<unsigned>(item.current_seq),
+			 static_cast<unsigned>(item.total_count),
+			 static_cast<unsigned>(origin_sysid));
+
+		if (item.current_seq < item.total_count) {
+			publish_relay_test_message(next_value, item.current_seq + 1, item.total_count, origin_sysid);
+		}
+	}
+}
+
+bool Swarm_Node::publish_relay_test_message(uint32_t value, uint16_t hop_count, uint16_t max_hops,
+					    uint16_t origin_sysid)
+{
+	const int32_t current_sysid = get_current_mav_sys_id(vehicle_id);
+	vehicle_id = current_sysid;
+
+	const uint8_t current_group = static_cast<uint8_t>(_param_swarm_group_id.get());
+
+	swarm_mission_item_s msg{};
+	msg.timestamp = hrt_absolute_time();
+	msg.group_id = current_group;
+	msg.leader_id = static_cast<uint8_t>(current_sysid);
+	msg.mission_id = value;
+	msg.total_count = max_hops;
+	msg.current_seq = hop_count;
+	msg.seq = origin_sysid;
+	msg.nav_cmd = kRelayTestNavCmd;
+	msg.lat = 0.0;
+	msg.lon = 0.0;
+	msg.alt = 0.0f;
+	msg.yaw = 0.0f;
+	msg.acceptance_radius = 0.0f;
+	msg.loiter_radius = 0.0f;
+	msg.time_inside = 0.0f;
+	msg.autocontinue = false;
+	msg.sync_type = swarm_mission_item_s::SYNC_SINGLE;
+
+	_swarm_mission_item_pub.publish(msg);
+
+	PX4_INFO("[RelayTest][%s] 飞机%d 发送值=%lu, hop=%u/%u, origin=%u, group=%u",
+		 kRelayTestEndpoint,
+		 static_cast<int>(current_sysid),
+		 (unsigned long)value,
+		 static_cast<unsigned>(hop_count),
+		 static_cast<unsigned>(max_hops),
+		 static_cast<unsigned>(origin_sysid),
+		 static_cast<unsigned>(current_group));
+
+	return true;
+}
+
+bool Swarm_Node::handle_relay_test_send_command(int argc, char *argv[])
+{
+	if (argc < 2 || std::strcmp(argv[0], "send") != 0) {
+		PX4_WARN("用法: swarm_node relay_test send <value> [max_hops]");
+		return false;
+	}
+
+	if (argv[1][0] == '-') {
+		PX4_WARN("value 需要是非负整数");
+		return false;
+	}
+
+	char *endptr = nullptr;
+	const unsigned long parsed_value = std::strtoul(argv[1], &endptr, 10);
+
+	if (endptr == nullptr || *endptr != '\0' || parsed_value > UINT32_MAX) {
+		PX4_WARN("value 非法: %s", argv[1]);
+		return false;
+	}
+
+	uint16_t max_hops = kRelayTestDefaultMaxHops;
+
+	if (argc >= 3) {
+		if (argv[2][0] == '-') {
+			PX4_WARN("max_hops 需要是非负整数");
+			return false;
+		}
+
+		endptr = nullptr;
+		const unsigned long parsed_hops = std::strtoul(argv[2], &endptr, 10);
+
+		if (endptr == nullptr || *endptr != '\0' || parsed_hops > UINT16_MAX) {
+			PX4_WARN("max_hops 非法: %s", argv[2]);
+			return false;
+		}
+
+		max_hops = static_cast<uint16_t>(parsed_hops);
+	}
+
+	const uint16_t origin_sysid = static_cast<uint16_t>(get_current_mav_sys_id(vehicle_id));
+	return publish_relay_test_message(static_cast<uint32_t>(parsed_value), 0, max_hops, origin_sysid);
 }
 
 
@@ -197,6 +359,9 @@ bool Swarm_Node::calculate_target_position(bool &formation_switching)
 			PX4_WARN("[编队切换检测] 从机%d: 目标位置突变%.2fm", vehicle_id, (double)target_distance);
 		}
 	}
+
+	// ★★★ 应用高度补偿（解决home position z基准不一致问题）★★★
+	apply_height_compensation();
 
 	return true;
 }
@@ -919,8 +1084,18 @@ void Swarm_Node::start_swarm_node()
 		_sp_vel(0) = _leader_sp_glo_pos.vx;
 		_sp_vel(1) = _leader_sp_glo_pos.vy;
 		_sp_vel(2) = _leader_sp_glo_pos.vz;
-		_sp_yaw = _leader_sp_glo_pos.yaw;
-		_sp_yaw_speed = _leader_sp_glo_pos.yawspeed;
+
+		// 计算机头朝向：根据运动方向（速度向量）计算yaw角度
+		// 只有当水平速度足够大时才更新航向，避免低速时航向抖动
+		float vel_xy_norm = sqrtf(_sp_vel(0) * _sp_vel(0) + _sp_vel(1) * _sp_vel(1));
+		if (vel_xy_norm > 0.5f) {  // 速度阈值：0.5 m/s
+			_sp_yaw = atan2f(_sp_vel(1), _sp_vel(0));  // 根据速度向量计算航向
+			_sp_yaw_speed = 0.0f;  // 使用位置控制，不需要角速度
+		} else {
+			// 低速时保持当前航向或使用主机航向
+			_sp_yaw = _leader_sp_glo_pos.yaw;
+			_sp_yaw_speed = _leader_sp_glo_pos.yawspeed;
+		}
 
 		// 记录当前目标位置并处理YAW角度
 		_last_target_position = _final_target;
@@ -989,6 +1164,9 @@ void Swarm_Node::Run()
 
 	// 处理参数更新
 	handle_parameter_update();
+
+	// 处理中继测试消息（只拦截测试专用标记，不影响现有编队逻辑）
+	handle_relay_test_messages();
 
 	// 处理数据订阅
 	swarm_start_flag_s _start_flag{};
@@ -1634,11 +1812,26 @@ int Swarm_Node::print_status()
 {
 	perf_print_counter(_loop_perf);
 	perf_print_counter(_loop_interval_perf);
+	PX4_INFO("[RelayTest][%s] 当前系统ID=%d, 当前组号=%d",
+		 kRelayTestEndpoint,
+		 static_cast<int>(get_current_mav_sys_id(vehicle_id)),
+		 static_cast<int>(_param_swarm_group_id.get()));
 	return 0;
 }
 
 int Swarm_Node::custom_command(int argc, char *argv[])
 {
+	if (argc >= 1 && std::strcmp(argv[0], "relay_test") == 0) {
+		Swarm_Node *instance = get_instance();
+
+		if (instance == nullptr) {
+			PX4_WARN("swarm_node 未运行，请先 start");
+			return PX4_ERROR;
+		}
+
+		return instance->handle_relay_test_send_command(argc - 1, &argv[1]) ? PX4_OK : PX4_ERROR;
+	}
+
 	return print_usage("unknown command");
 }
 
@@ -1657,6 +1850,7 @@ Swarm node module for multi-UAV formation control.
 
 	PRINT_MODULE_USAGE_NAME("swarm_node", "template");
 	PRINT_MODULE_USAGE_COMMAND("start");
+	PRINT_MODULE_USAGE_COMMAND("status");
 
 	return 0;
 }
@@ -1721,4 +1915,79 @@ void Swarm_Node::publish_operation_ack(uint8_t op_type, uint32_t old_val, uint32
 	ack.new_value = new_val;
 
 	_swarm_op_ack_pub.publish(ack);
+}
+
+/**
+ * @brief 计算高度补偿值
+ *
+ * 从机通过UAV_INFO接收主机的home position z值，
+ * 并与自己的home position z值对比，计算出高度补偿
+ */
+void Swarm_Node::calculate_height_compensation()
+{
+	// 只有从机需要计算补偿
+	if (_set_as_leader) {
+		return;
+	}
+
+	// 如果已经初始化过，就不再重复计算
+	if (_height_compensation_initialized) {
+		return;
+	}
+
+	// 1. 获取从机自己的home position z值
+	home_position_s home{};
+	if (_home_position_sub.copy(&home) && home.valid_lpos) {
+		_follower_home_z = home.z;
+	} else {
+		// home position还没设置，等待
+		return;
+	}
+
+	// 2. 从UAV_INFO消息中获取主机的home position z值
+	// 主机需要在UAV_INFO中携带自己的home.z（使用vz字段的特殊值）
+	uav_info_s uav_info{};
+	if (_uav_info_sub.copy(&uav_info)) {
+		// 检查是否是主机的消息
+		if (uav_info.is_leader == 1 &&
+		    uav_info.group_id == static_cast<uint32_t>(_group_id) &&
+		    static_cast<int32_t>(uav_info.mavid) == _param_swarm_leader_id.get()) {
+
+			// 使用yaw字段传递主机的home.z（因为yaw范围-π到π，而home.z通常接近0）
+			// 如果yaw > 100，说明这是home.z值（加了1000作为标记）
+			if (uav_info.yaw > 100.0) {
+				_leader_home_z = static_cast<float>(uav_info.yaw - 1000.0);
+
+				// 3. 计算补偿值 = 主机home.z - 从机home.z
+				_height_offset_compensation = _leader_home_z - _follower_home_z;
+				_height_compensation_initialized = true;
+
+				PX4_INFO("[从机%d] 高度补偿初始化: 主机home.z=%.2f, 从机home.z=%.2f, 补偿=%.2f",
+				         vehicle_id, (double)_leader_home_z, (double)_follower_home_z,
+				         (double)_height_offset_compensation);
+			}
+		}
+	}
+}
+
+/**
+ * @brief 应用高度补偿
+ *
+ * 在计算出目标位置后，对z坐标应用补偿
+ */
+void Swarm_Node::apply_height_compensation()
+{
+	// 只有从机需要补偿
+	if (_set_as_leader) {
+		return;
+	}
+
+	// 如果还没初始化补偿值，先尝试计算
+	if (!_height_compensation_initialized) {
+		calculate_height_compensation();
+		return;
+	}
+
+	// 应用补偿到目标位置的z坐标
+	_sp_position(2) += _height_offset_compensation;
 }

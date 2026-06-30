@@ -1,0 +1,16 @@
+module_name: GCS Parameter Acknowledgment
+serial_number: 86
+
+doc_url: https://docs.px4.io/
+
+parameters:
+
+command_line_options:
+  OPTIONS_START: ""
+  OPTIONS_END: ""
+
+  OPTIONS:
+    -T
+    --test TEST: Run tests
+
+work_queue: lp_default

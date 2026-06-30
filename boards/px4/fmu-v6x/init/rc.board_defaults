@@ -5,6 +5,8 @@
 
 # By disabling all 3 INA modules, we use the
 # i2c_launcher instead.
+param set-default UAVCAN_ENABLE 0
+param set-default CYPHAL_ENABLE 0
 param set-default SENS_EN_INA238 0
 param set-default SENS_EN_INA228 0
 param set-default SENS_EN_INA226 0

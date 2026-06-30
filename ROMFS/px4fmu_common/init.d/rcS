@@ -674,7 +674,8 @@ unset VEHICLE_TYPE
 #
 # Start swarm modules
 #
-swarm_node start 
+swarm_node start
+gcs_param_ack start
 test_mavlink start
 
 #
